@@ -1,0 +1,90 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex, nofollow">
+<meta name="referrer" content="no-referrer">
+<title>CROSSCOMBINE 공유 문서</title>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/static/pretendard.min.css">
+<style>
+  *{box-sizing:border-box;margin:0;padding:0}
+  :root{--blue:#2546D8;--navy:#0F1730;--t2:#4A5368;--t3:#8A93A6;--bg:#F4F6FA;--line:#ECEFF5;--red:#DC2F3D}
+  body{font-family:Pretendard,-apple-system,"Apple SD Gothic Neo","Malgun Gothic",sans-serif;background:var(--bg);color:var(--navy);-webkit-font-smoothing:antialiased;min-height:100vh}
+  header{background:linear-gradient(120deg,#3B6BFF,#2546D8 55%,#1A2FA8);color:#fff;padding:22px 20px 56px}
+  .brand{max-width:760px;margin:0 auto;font-size:13px;font-weight:800;letter-spacing:.12em;opacity:.9}
+  main{max-width:760px;margin:-38px auto 40px;padding:0 16px;display:flex;flex-direction:column;gap:12px}
+  .card{background:#fff;border-radius:20px;padding:22px;box-shadow:0 2px 12px rgba(20,30,70,.07)}
+  h1{font-size:23px;font-weight:800;letter-spacing:-.4px;line-height:1.35}
+  .meta{font-size:13.5px;color:var(--t2);margin-top:8px}
+  .body{font-size:16px;line-height:1.75;color:#222A3D;white-space:pre-wrap;word-break:break-word;margin-top:18px;padding-top:18px;border-top:1px solid var(--line)}
+  h2{font-size:16px;font-weight:800;margin-bottom:10px}
+  .file{display:flex;align-items:center;gap:10px;background:#F6F8FC;border-radius:12px;padding:12px 14px;margin-top:8px;text-decoration:none;color:var(--navy);font-size:14.5px;font-weight:600}
+  .file:hover{background:#EEF2FF}
+  .file .sz{margin-left:auto;color:var(--t3);font-size:12.5px;font-weight:500;white-space:nowrap}
+  .file .dl{color:var(--blue);font-weight:800;font-size:13px;white-space:nowrap}
+  .note{font-size:12.5px;color:var(--t3);text-align:center;line-height:1.6}
+  .center{text-align:center;padding:40px 22px}
+  .center .big{font-size:40px}
+  .center p{margin-top:10px;color:var(--t2);font-size:15px;line-height:1.6}
+  form{display:flex;flex-direction:column;gap:10px;margin-top:16px}
+  input{height:50px;border-radius:14px;border:1.5px solid #D5DAE5;padding:0 16px;font-size:16px;font-family:inherit}
+  input:focus{outline:none;border-color:var(--blue)}
+  button{height:50px;border-radius:14px;border:0;background:var(--blue);color:#fff;font-size:16px;font-weight:800;font-family:inherit;cursor:pointer}
+  .err{color:var(--red);font-size:13.5px;font-weight:600}
+  svg{flex-shrink:0}
+</style>
+</head>
+<body>
+<header><div class="brand">CROSSCOMBINE</div></header>
+<main id="app"><div class="card center"><p>불러오는 중…</p></div></main>
+<script>
+  const API = "https://fftvuruqbxnwnritslpq.supabase.co/functions/v1/share-api";
+  const app = document.getElementById("app");
+  const q = new URLSearchParams(location.search);
+  const token = (q.get("t") || location.hash.replace(/^#/, "")).trim();
+  let pw = null;
+
+  const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+  const size = (n) => (n == null ? "" : n > 1048576 ? (n / 1048576).toFixed(1) + "MB" : Math.max(1, Math.round(n / 1024)) + "KB");
+  const when = (iso) => { if (!iso) return ""; const d = new Date(iso); if (isNaN(d)) return ""; const p = (n) => String(n).padStart(2, "0"); return `${d.getFullYear()}.${p(d.getMonth() + 1)}.${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}`; };
+  const fileIco = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#2546D8" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6"/></svg>';
+
+  function closed() {
+    app.innerHTML = `<div class="card center"><div class="big">🔒</div><p><b>열 수 없는 링크입니다.</b><br>공유가 끝났거나 기간이 지났어요.<br>보낸 분께 다시 요청해 주세요.</p></div>`;
+  }
+  function askPw(wrong) {
+    app.innerHTML = `<div class="card center"><div class="big">🔑</div><p><b>비밀번호가 걸린 문서입니다.</b><br>보낸 분께 받은 비밀번호를 넣어 주세요.</p>
+      <form id="f"><input id="pw" type="password" placeholder="비밀번호" autocomplete="off" autofocus>${wrong ? '<div class="err">비밀번호가 맞지 않습니다.</div>' : ""}<button>열기</button></form></div>`;
+    document.getElementById("f").onsubmit = (e) => { e.preventDefault(); pw = document.getElementById("pw").value; load(); };
+  }
+  function show(d) {
+    document.title = (d.title || "공유 문서") + " - CROSSCOMBINE";
+    const files = d.files || [];
+    const dlUrl = (f) => `${API}?t=${encodeURIComponent(token)}&dl=${encodeURIComponent(f.id)}${pw ? "&pw=" + encodeURIComponent(pw) : ""}`;
+    app.innerHTML = `
+      <div class="card">
+        <h1>${esc(d.title || "제목 없음")}</h1>
+        <div class="meta">${esc([d.author, when(d.at)].filter(Boolean).join(" · "))}</div>
+        ${d.body ? `<div class="body">${esc(d.body)}</div>` : ""}
+      </div>
+      ${files.length ? `<div class="card"><h2>첨부파일 ${files.length}</h2>${files.map((f) => d.allow_download
+          ? `<a class="file" href="${dlUrl(f)}" rel="noopener">${fileIco}<span>${esc(f.name)}</span><span class="sz">${size(f.size)}</span><span class="dl">받기</span></a>`
+          : `<div class="file">${fileIco}<span>${esc(f.name)}</span><span class="sz">${size(f.size)}</span></div>`).join("")}
+        ${d.allow_download ? "" : '<div class="note" style="margin-top:10px">이 문서는 첨부파일 내려받기가 꺼져 있습니다.</div>'}</div>` : ""}
+      <div class="note">크로스컴바인이 링크로 공유한 문서입니다.${d.expires_at ? `<br>${when(d.expires_at)}까지 열 수 있어요.` : ""}</div>`;
+  }
+  async function load() {
+    if (!/^[A-Za-z0-9_-]{8,40}$/.test(token)) return closed();
+    try {
+      const r = await fetch(`${API}?t=${encodeURIComponent(token)}${pw ? "&pw=" + encodeURIComponent(pw) : ""}`, { cache: "no-store" });
+      const d = await r.json().catch(() => ({}));
+      if (r.status === 401) return askPw(!!d.wrong);
+      if (!r.ok) return closed();
+      show(d);
+    } catch { app.innerHTML = `<div class="card center"><p>인터넷 연결을 확인하고 다시 열어 주세요.</p></div>`; }
+  }
+  load();
+</script>
+</body>
+</html>
